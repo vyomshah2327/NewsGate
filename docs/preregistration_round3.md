@@ -149,8 +149,7 @@ scored or analysed. The Round 3 price and earnings files exist, but no model has
 **What we learned from outside and must disclose.** A teammate's separate project (SentiMove) reports, on
 his own 100 stocks and Benzinga news from 2020 to 2026, a gain from news that is largest for the overnight
 move. We have seen his summary results. They may have influenced this amendment, so the new primary test
-below should be read as informed by them. They are not evidence for our own data, which the exclusion rule
-below keeps separate.
+below should be read as informed by them. They are not evidence for our own data, and our universe may overlap with his.
 
 **Changes.**
 
@@ -162,8 +161,9 @@ below keeps separate.
    The download records the tag count as `n_symbols`; a news file without it is refused.
 3. **News source.** Benzinga headlines through the Alpaca market data API (free account, exact times).
    Finnhub, Alpha Vantage and Polygon stay available as fallbacks. News is licensed and stays out of git.
-4. **Universe exclusion.** Tickers in the teammate's project are excluded before the universe rule is
-   applied, so the 100 chosen companies are ones whose results we have not seen.
+4. **No universe exclusion.** The universe rule is applied to the candidate list exactly as written, with no
+   exclusion of any project's tickers. Some chosen companies may also appear in the teammate's project, so
+   Round 3 is not fully independent of the results we have seen. This is a stated limitation.
 5. **Family of 18 tests.** The six tests G1 to G6 are run on three targets (session 1, session 5, gap 1).
    Holm correction is applied across all 18. Models, features, validation settings, decision rule and the
    once-only holdout are unchanged. The gap configuration uses purge 5 and block length 10.
