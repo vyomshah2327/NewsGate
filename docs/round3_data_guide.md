@@ -58,6 +58,23 @@ If bulk export is not possible from any of these, tell me what *is* possible (fo
 last 12 months" or "only 50 tickers") and I will adapt the plan. Do not scrape the terminal screens by
 hand and do not break a licence agreement: ask the library what is permitted for research.
 
+## 1b. Timed news from a web API (instead of the library)
+
+`scripts/fetch_round3_news.py` downloads headlines with exact UTC times from Finnhub, Alpha Vantage or
+Polygon and writes `data/raw/round3/news/news_timed.csv` in the format above. Put your key in an
+environment variable, never in a file, and never in a chat:
+
+```bash
+export NEWS_API_KEY=your_key_here
+python scripts/fetch_round3_news.py --provider finnhub --start 2025-11-30 --end 2026-11-27 --limit-tickers 5   # trial
+python scripts/fetch_round3_news.py --provider finnhub --start 2025-11-30 --end 2026-11-27                       # full run
+```
+
+Plan limits change, so check each provider's current terms. As of writing: the free Finnhub plan reaches back
+about one year (enough for a pilot, probably too short for a full test); Alpha Vantage and Polygon need a paid
+plan for several years of history. A full multi-year download is a few thousand calls per provider. The script
+resumes if it stops. The data is licensed for your own research use, so it stays out of the repository.
+
 ## 2. Prices, earnings dates and instrument types (one command on your Mac)
 
 ```bash
