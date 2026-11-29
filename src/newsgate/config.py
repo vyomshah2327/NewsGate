@@ -35,7 +35,7 @@ class SyntheticConfig:
 
 @dataclass(frozen=True)
 class DataConfig:
-    source: str = "synthetic"  # synthetic | fnspid | yfinance
+    source: str = "synthetic"  # synthetic | fnspid | yfinance | timed
     news_path: str = "data/raw/fnspid/news.parquet"
     price_dir: str = "data/raw/fnspid/prices"
     metadata_path: str | None = None  # optional CSV with ticker, sector, market_cap
@@ -46,6 +46,7 @@ class DataConfig:
     source_timezone: str = "UTC"  # zone of timestamps that carry no explicit offset
     timestamp_mode: str = "auto"  # auto | datetime | date_only
     market_symbol: str = "SPY"
+    earnings_path: str | None = None  # optional earnings calendar (see data.earnings); enables the cal_ features
     warmup_days: int = 60
     cache_dir: str = "data/processed"
     synthetic: SyntheticConfig = field(default_factory=SyntheticConfig)
@@ -74,6 +75,7 @@ class FeatureConfig:
     volume_window: int = 20
     news_baseline_window: int = 20
     sentiment_roll: int = 5
+    use_tags: bool = False  # add the event-type tag features (round 3)
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,9 @@ class TargetConfig:
     horizon: int = 1  # trading days ahead
     quantile: float = 0.9  # large-move threshold, learned on training data only
     threshold_scope: str = "ticker"  # ticker | global
+    # close: predict at the 16:00 ET close of day t, target runs from that close.
+    # open: predict just before the 09:30 ET open of day t, target runs from that open (needs timed news).
+    origin: str = "close"
 
 
 @dataclass(frozen=True)
@@ -142,6 +147,8 @@ class Config:
             raise ConfigError("target.threshold_scope must be 'ticker' or 'global'")
         if not 0.0 < self.evaluation.holdout_fraction < 0.5:
             raise ConfigError("evaluation.holdout_fraction must be in (0, 0.5)")
+        if self.target.origin not in {"close", "open"}:
+            raise ConfigError("target.origin must be 'close' or 'open'")
         if self.data.timestamp_mode not in {"auto", "datetime", "date_only"}:
             raise ConfigError("data.timestamp_mode must be auto, datetime or date_only")
         if not self.sentiment.scorers:

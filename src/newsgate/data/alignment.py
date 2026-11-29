@@ -3,8 +3,9 @@
 The prediction cutoff is the 16:00 US/Eastern close of a trading day ``d``. Features for
 date ``d`` may use only articles published strictly before that cutoff.
 
-* Article with a time of day, published on a trading day before 16:00 ET -> date ``d`` itself.
-* Article published at or after 16:00 ET, or on a non-trading day -> next trading day.
+* Article with a time of day, published on a trading day before the cutoff (16:00 ET, or 09:30 ET
+  when predicting before the open) -> date ``d`` itself.
+* Article published at or after the cutoff, or on a non-trading day -> next trading day.
 * Article with a date but no time of day -> next trading day strictly after that date,
   because it might have been published after the close. This is the conservative rule.
 
@@ -21,10 +22,14 @@ from newsgate.data.schemas import check_columns
 
 MARKET_TZ = "America/New_York"
 CLOSE_MINUTES = 16 * 60
+OPEN_MINUTES = 9 * 60 + 30
 
 
-def assign_feature_dates(news: pd.DataFrame, calendar: TradingCalendar) -> pd.DataFrame:
+def assign_feature_dates(news: pd.DataFrame, calendar: TradingCalendar, cutoff_minutes: int = CLOSE_MINUTES) -> pd.DataFrame:
     """Return ``news`` with ``feature_date`` (the first date the article may be used).
+
+    ``cutoff_minutes`` is the New York time of day (in minutes) at which predictions for a date are
+    made: 16:00 for the close-based setup, 09:30 when predicting just before the open.
 
     Rows that map beyond the end of the calendar are dropped.
     """
@@ -44,7 +49,7 @@ def assign_feature_dates(news: pd.DataFrame, calendar: TradingCalendar) -> pd.Da
     local_date = pd.DatetimeIndex(local_date)
     minutes = (local_naive.dt.hour * 60 + local_naive.dt.minute).to_numpy()
 
-    before_close = has_time & (minutes < CLOSE_MINUTES)
+    before_close = has_time & (minutes < cutoff_minutes)
     on_trading_day = calendar.contains(local_date)
     same_day = before_close & on_trading_day
 

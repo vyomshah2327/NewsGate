@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from newsgate.events.tags import TAG_NAMES, tag_headlines
 from newsgate.features.base import FeatureBlock, FeatureContext, per_ticker
 
 _EMPTY_MESSAGE = "news features need aligned news; build the context with news=None only for price features"
@@ -117,6 +118,30 @@ class EventFeatures(FeatureBlock):
             out["evt_novelty_mean"] = g["novelty_mean"].fillna(0.0)
             out["evt_max_cluster"] = g["max_cluster"].fillna(0.0).astype("float64")
             out["evt_n_events_roll5"] = out["evt_n_events"].rolling(5, min_periods=1).sum()
+            return out
+
+        return per_ticker(dense, one)
+
+
+class TagFeatures(FeatureBlock):
+    """Event-type tags (prefix ``tag``): how many of the day's articles carry each keyword tag."""
+
+    prefix = "tag"
+
+    def _compute(self, ctx: FeatureContext) -> pd.DataFrame:
+        if ctx.news is None:
+            raise ValueError(_EMPTY_MESSAGE)
+        tags = tag_headlines(ctx.news["headline"])
+        frame = pd.concat([ctx.news[["ticker", "feature_date"]], tags.astype("float64")], axis=1)
+        daily = frame.groupby(["ticker", "feature_date"])[TAG_NAMES].sum().reset_index()
+        dense = _dense(ctx, daily)
+
+        def one(g: pd.DataFrame) -> pd.DataFrame:
+            out = pd.DataFrame(index=g.index)
+            for name in TAG_NAMES:
+                today = g[name].fillna(0.0)
+                out[f"tag_{name}"] = today
+                out[f"tag_{name}_roll5"] = today.rolling(5, min_periods=1).sum()
             return out
 
         return per_ticker(dense, one)

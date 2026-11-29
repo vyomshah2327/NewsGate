@@ -54,7 +54,12 @@ def run_panel(cfg: Config) -> pd.DataFrame:
     sources = build_sources(cfg.data)
     news = sources.news.load()
     prices = sources.prices.load(sources.tickers)
-    panel, prepared = build_panel(cfg, news, prices, sources.tickers, sources.metadata(), cfg.data.cache_dir)
+    earnings = None
+    if cfg.data.earnings_path:
+        from newsgate.data.earnings import load_earnings
+
+        earnings = load_earnings(cfg.data.earnings_path)
+    panel, prepared = build_panel(cfg, news, prices, sources.tickers, sources.metadata(), cfg.data.cache_dir, earnings)
     panel.to_parquet(paths.file("panel.parquet"))
     prepared.to_parquet(paths.file("news_prepared.parquet"))
     prices.to_parquet(paths.file("prices.parquet"))

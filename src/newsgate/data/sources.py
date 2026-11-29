@@ -147,6 +147,84 @@ class FnspidNewsSource(NewsSource):
         return frame[NEWS_COLUMNS].reset_index(drop=True)
 
 
+# --------------------------------------------------------------------------- timed news (library export)
+TIMED_ALIASES = {
+    "ticker": ("ticker", "symbol", "stock_symbol", "stock", "security"),
+    "published_at": ("datetime", "date_time", "timestamp", "published_at", "published", "story_time", "time", "date"),
+    "headline": ("headline", "title", "article_title", "story_headline", "story_title"),
+    "publisher": ("source", "publisher", "provider"),
+    "url": ("url", "link"),
+    "timezone": ("timezone", "tz", "time_zone"),
+}
+
+
+def _resolve_columns(columns: Iterable[str]) -> dict[str, str]:
+    """Map the file's column names (any case or spacing) onto the standard names."""
+    lookup = {str(c).strip().lower().replace(" ", "_"): c for c in columns}
+    found: dict[str, str] = {}
+    for standard, aliases in TIMED_ALIASES.items():
+        for alias in aliases:
+            if alias in lookup:
+                found[standard] = lookup[alias]
+                break
+    return found
+
+
+class TimedNewsSource(NewsSource):
+    """Reads a news export that carries the exact publication time (CSV, Parquet or Excel).
+
+    Required columns (several spellings are recognised): ticker, a date and time, and the headline. An
+    optional ``timezone`` column gives the zone of each timestamp; otherwise ``source_tz`` is used.
+    Timestamps with an explicit offset are converted directly. Every row is treated as timed.
+    """
+
+    def __init__(self, path: str | Path, tickers: Iterable[str] | None = None, start: str | None = None,
+                 end: str | None = None, source_tz: str = "UTC", timestamp_mode: str = "datetime"):
+        self.path = Path(path)
+        self.tickers = list(tickers) if tickers else None
+        self.start, self.end = start, end
+        self.source_tz = source_tz
+        self.timestamp_mode = "datetime" if timestamp_mode == "auto" else timestamp_mode
+
+    def _read(self) -> pd.DataFrame:
+        suffix = self.path.suffix.lower()
+        if suffix == ".parquet":
+            return pd.read_parquet(self.path)
+        if suffix in {".xlsx", ".xls"}:
+            return pd.read_excel(self.path)
+        return pd.read_csv(self.path)
+
+    def load(self) -> pd.DataFrame:
+        raw = self._read()
+        cols = _resolve_columns(raw.columns)
+        missing = [k for k in ("ticker", "published_at", "headline") if k not in cols]
+        if missing:
+            raise SchemaError(f"News file {self.path} is missing column(s) for {missing}; found {list(raw.columns)}")
+        frame = pd.DataFrame({k: raw[v] for k, v in cols.items()})
+        frame["ticker"] = frame["ticker"].astype(str).str.strip().str.upper()
+        if self.tickers:
+            frame = frame[frame["ticker"].isin(self.tickers)]
+        for col in ("url", "publisher"):
+            if col not in frame:
+                frame[col] = None
+        tz_values = frame["timezone"].fillna(self.source_tz) if "timezone" in frame else pd.Series(self.source_tz, index=frame.index)
+        pieces = []
+        for tz, group in frame.groupby(tz_values.astype(str)):
+            published, has_time = parse_timestamps(group["published_at"], tz, self.timestamp_mode)
+            part = group.assign(published_at=published, has_time=has_time)
+            pieces.append(part)
+        frame = pd.concat(pieces) if pieces else frame.assign(has_time=pd.Series(dtype=bool))
+        frame = frame.dropna(subset=["published_at", "ticker", "headline"])
+        if self.start:
+            frame = frame[frame["published_at"] >= pd.Timestamp(self.start)]
+        if self.end:
+            frame = frame[frame["published_at"] <= pd.Timestamp(self.end) + pd.Timedelta(days=1)]
+        frame = frame.reset_index(drop=True)
+        frame["article_id"] = _make_article_ids(frame)
+        log.info("Loaded %d timed news rows for %d tickers", len(frame), frame["ticker"].nunique())
+        return frame[NEWS_COLUMNS]
+
+
 # --------------------------------------------------------------------------- prices
 def standardize_price_frame(frame: pd.DataFrame, ticker: str) -> pd.DataFrame:
     """Map assorted column spellings (Date, Adj Close, Adj., ...) onto ``PRICE_COLUMNS``."""
@@ -201,6 +279,23 @@ class FnspidPriceSource(PriceSource):
         if not frames:
             raise FileNotFoundError(f"No price files found in {self.price_dir}")
         return pd.concat(frames, ignore_index=True)
+
+
+class PricesWithBenchmark(PriceSource):
+    """Wraps another price source and also loads the market benchmark (for example SPY) when it exists."""
+
+    def __init__(self, inner: PriceSource, benchmark: str):
+        self.inner, self.benchmark = inner, benchmark
+
+    def load(self, tickers: Iterable[str]) -> pd.DataFrame:
+        wanted = list(tickers)
+        frame = self.inner.load(wanted)
+        try:
+            bench = self.inner.load([self.benchmark])
+            frame = pd.concat([frame, bench], ignore_index=True)
+        except FileNotFoundError:
+            log.warning("Benchmark %s not found; the market series falls back to the equal-weight stock mean", self.benchmark)
+        return frame
 
 
 class YFinancePriceSource(PriceSource):
@@ -264,6 +359,10 @@ def build_sources(cfg: DataConfig) -> Sources:
     if not tickers:
         raise ValueError("Real data needs data.tickers, or data.n_tickers together with data.metadata_path")
 
+    if cfg.source == "timed":
+        timed_news = TimedNewsSource(cfg.news_path, tickers, cfg.start, cfg.end, cfg.source_timezone, cfg.timestamp_mode)
+        timed_prices = PricesWithBenchmark(FnspidPriceSource(cfg.price_dir, cfg.start, cfg.end), cfg.market_symbol)
+        return Sources(timed_news, timed_prices, meta_loader, tickers)
     news = FnspidNewsSource(cfg.news_path, tickers, cfg.start, cfg.end, cfg.source_timezone, cfg.timestamp_mode)
     if cfg.source == "fnspid":
         prices: PriceSource = FnspidPriceSource(cfg.price_dir, cfg.start, cfg.end)

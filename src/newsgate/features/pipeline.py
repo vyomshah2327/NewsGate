@@ -7,7 +7,8 @@ from typing import Sequence
 import pandas as pd
 
 from newsgate.features.base import FeatureBlock, FeatureContext
-from newsgate.features.news import AttentionFeatures, EventFeatures, SentimentFeatures
+from newsgate.features.calendar_feats import EarningsCalendarFeatures
+from newsgate.features.news import AttentionFeatures, EventFeatures, SentimentFeatures, TagFeatures
 from newsgate.features.price import PriceFeatures
 
 
@@ -29,8 +30,13 @@ class FeaturePipeline:
         return out.sort_index()
 
 
-def default_pipeline(include_news: bool = True) -> FeaturePipeline:
+def default_pipeline(include_news: bool = True, tags: bool = False, calendar: bool = False) -> FeaturePipeline:
+    """Price, attention, sentiment and event blocks; ``tags`` and ``calendar`` are opt-in (round 3)."""
     blocks: list[FeatureBlock] = [PriceFeatures()]
     if include_news:
         blocks += [AttentionFeatures(), SentimentFeatures(), EventFeatures()]
+        if tags:
+            blocks.append(TagFeatures())
+    if calendar:
+        blocks.append(EarningsCalendarFeatures())
     return FeaturePipeline(blocks)

@@ -96,3 +96,30 @@ FinBERT's weights come from Hugging Face, so scoring is a separate step. It writ
 - Pipelines for the real FNSPID files, yfinance and FinBERT have not yet been run end to end; only the synthetic path is tested.
 - A positive result would show association with large moves, not that news causes them. A null result is a valid finding. This is not investment advice.
 - On the small synthetic world the gate does not beat the simple abstention controls; we report that as is.
+
+
+## Round 3: timed news (pre-registered)
+
+Round 2 found no evidence that news helps, and the main suspected reason is that FNSPID has dates but no
+times. Round 3 repeats the test with news that carries exact publication times, predicting just before the
+09:30 ET open so that overnight and pre-market news is available in time. The plan is in
+`docs/preregistration_round3.md` (committed before any round 3 data was analysed) and the data steps are in
+`docs/round3_data_guide.md`.
+
+```bash
+python scripts/fetch_round3_data.py                      # prices, earnings dates, instrument types (needs yfinance)
+# put the library news export at data/raw/round3/news/news_timed.csv
+python scripts/select_round3_universe.py                 # applies the written universe rule, no judgement calls
+python scripts/make_round3_configs.py                    # writes configs/round3_h1.yaml and round3_h5.yaml
+python scripts/score_finbert.py --config configs/round3_h1.yaml
+newsgate panel -c configs/round3_h1.yaml && newsgate cv -c configs/round3_h1.yaml
+newsgate panel -c configs/round3_h5.yaml && newsgate cv -c configs/round3_h5.yaml
+newsgate family -c configs/round3_h1.yaml -c configs/round3_h5.yaml --split cv --spec round3
+# freeze the configuration, then run the holdout exactly once per horizon
+newsgate holdout -c configs/round3_h1.yaml && newsgate holdout -c configs/round3_h5.yaml
+newsgate family -c configs/round3_h1.yaml -c configs/round3_h5.yaml --split holdout --spec round3
+```
+
+New in the code: `target.origin: open` (open-based timing and open-to-close targets), the `timed` data source,
+earnings calendar features (`cal_`, part of the baseline), event-type tags (`tag_`), and the round 3 family of
+12 tests in `newsgate.evaluation.family3`.

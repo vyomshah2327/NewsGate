@@ -32,13 +32,17 @@ MAX_SPAN_BASE_DAYS = 4
 MAX_SPAN_PER_SESSION_DAYS = 7
 
 
-def add_targets(prices: pd.DataFrame, market: pd.DataFrame, horizon: int) -> pd.DataFrame:
+def add_targets(prices: pd.DataFrame, market: pd.DataFrame, horizon: int, origin: str = "close") -> pd.DataFrame:
     """Forward log return, its absolute value, the market-adjusted ("abnormal") return and end date.
 
     A target whose window spans an abnormally long stretch of calendar time (a trading halt,
     delisting and relisting, or a hole in the price file) is not a ``horizon``-session return, so
     it is set to missing instead of being treated as one.
     """
+    if origin == "open":
+        return _add_targets_from_open(prices, horizon)
+    if origin != "close":
+        raise ValueError(f"Unknown origin: {origin}")
     max_span = pd.Timedelta(days=MAX_SPAN_BASE_DAYS + MAX_SPAN_PER_SESSION_DAYS * horizon)
     mkt = market.sort_values("date").set_index("date")["mkt_logret"].fillna(0.0).cumsum()
     pieces = []
@@ -57,6 +61,39 @@ def add_targets(prices: pd.DataFrame, market: pd.DataFrame, horizon: int) -> pd.
             "tgt_fwd_ret": fwd,
             "tgt_abs": np.abs(fwd),
             "tgt_abn": fwd - (mkt_end - mkt_start),
+            "tgt_end_date": end.to_numpy(),
+        }))
+    return pd.concat(pieces, ignore_index=True).set_index(["ticker", "date"])
+
+
+def _add_targets_from_open(prices: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """Targets for predictions made just before the open of day ``t``.
+
+    The window runs from the (adjusted) open of ``t`` to the close of session ``t + horizon - 1``, so a
+    horizon of 1 is the open-to-close return of day ``t`` itself. The market-adjusted return is not
+    defined here (there is no market open-to-close series), so ``tgt_abn`` is missing.
+    """
+    max_span = pd.Timedelta(days=MAX_SPAN_BASE_DAYS + MAX_SPAN_PER_SESSION_DAYS * horizon)
+    pieces = []
+    for ticker, g in prices.sort_values(["ticker", "date"]).groupby("ticker", sort=True):
+        g = g.reset_index(drop=True)
+        factor = (g["adj_close"] / g["close"]).to_numpy(dtype="float64")
+        open_adj = g["open"].to_numpy(dtype="float64") * factor
+        with np.errstate(divide="ignore", invalid="ignore"):
+            log_open = np.where(open_adj > 0, np.log(open_adj), np.nan)
+        log_close = np.log(g["adj_close"].to_numpy(dtype="float64"))
+        ahead = horizon - 1
+        fwd = pd.Series(log_close).shift(-ahead).to_numpy() - log_open
+        end = g["date"].shift(-ahead)
+        too_long = ((end - g["date"]) > max_span).to_numpy()
+        fwd = np.where(too_long, np.nan, fwd)
+        end = end.where(~pd.Series(too_long))
+        pieces.append(pd.DataFrame({
+            "ticker": ticker,
+            "date": g["date"].to_numpy(),
+            "tgt_fwd_ret": fwd,
+            "tgt_abs": np.abs(fwd),
+            "tgt_abn": np.nan,
             "tgt_end_date": end.to_numpy(),
         }))
     return pd.concat(pieces, ignore_index=True).set_index(["ticker", "date"])

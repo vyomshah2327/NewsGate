@@ -5,7 +5,8 @@ from __future__ import annotations
 import pandas as pd
 
 from newsgate.config import Config
-from newsgate.data.alignment import assign_feature_dates
+from newsgate.data.alignment import CLOSE_MINUTES, OPEN_MINUTES, assign_feature_dates
+from newsgate.data.earnings import reaction_days
 from newsgate.data.calendar import TradingCalendar
 from newsgate.data.cleaning import deduplicate_news
 from newsgate.events import cluster_headlines
@@ -23,7 +24,8 @@ def prepare_news(
 ) -> tuple[pd.DataFrame, list[str]]:
     """Deduplicate, align to prediction dates, score sentiment and cluster into events."""
     cleaned = deduplicate_news(news)
-    aligned = assign_feature_dates(cleaned, calendar)
+    cutoff = OPEN_MINUTES if cfg.target.origin == "open" else CLOSE_MINUTES
+    aligned = assign_feature_dates(cleaned, calendar, cutoff)
     scorers = [create_scorer(name, cfg.sentiment) for name in cfg.sentiment.scorers]
     scored = score_news(aligned, scorers, cache_dir)
     clustered = cluster_headlines(scored, cfg.events)
@@ -53,6 +55,18 @@ def _drop_rows_after_price_gaps(panel: pd.DataFrame, prices: pd.DataFrame, warmu
     return out[out["_bad"].isna()].drop(columns="_bad")
 
 
+def _lag_price_features(features: pd.DataFrame) -> pd.DataFrame:
+    """Predicting before the open of day ``t`` means price features may only use the close of ``t - 1``.
+
+    Every price feature is therefore the value computed for the previous session of the same ticker. The
+    weekday dummies describe day ``t`` itself, which is known in advance, so they are not shifted.
+    """
+    shifted = [c for c in features.columns if c.startswith("px_") and not c.startswith("px_dow_")]
+    out = features.copy()
+    out[shifted] = features[shifted].groupby(level="ticker").shift(1)
+    return out
+
+
 def build_panel(
     cfg: Config,
     news: pd.DataFrame,
@@ -60,6 +74,7 @@ def build_panel(
     tickers: list[str],
     metadata: pd.DataFrame | None = None,
     cache_dir: str | None = None,
+    earnings: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return ``(panel, prepared_news)``.
 
@@ -70,9 +85,13 @@ def build_panel(
     market = market_returns(all_prices, cfg.data.market_symbol, tickers)
     prepared, scorer_names = prepare_news(news[news["ticker"].isin(tickers)], calendar, cfg, cache_dir)
 
-    ctx = FeatureContext(stock_prices, market, prepared, scorer_names, cfg.features)
-    features = default_pipeline(include_news=True).build(ctx)
-    targets = add_targets(stock_prices, market, cfg.target.horizon)
+    react = reaction_days(earnings[earnings["ticker"].isin(tickers)], calendar) if earnings is not None else None
+    ctx = FeatureContext(stock_prices, market, prepared, scorer_names, cfg.features,
+                         earnings=react, origin=cfg.target.origin, horizon=cfg.target.horizon)
+    features = default_pipeline(include_news=True, tags=cfg.features.use_tags, calendar=react is not None).build(ctx)
+    if cfg.target.origin == "open":
+        features = _lag_price_features(features)
+    targets = add_targets(stock_prices, market, cfg.target.horizon, cfg.target.origin)
     panel = features.join(targets, how="left").reset_index()
 
     longest = max(max(cfg.features.momentum_windows), max(cfg.features.vol_windows))
@@ -80,8 +99,10 @@ def build_panel(
     panel = _drop_rows_after_price_gaps(panel, stock_prices, longest)
     if cfg.data.start:  # prices before the study start were loaded only to warm up the rolling features
         panel = panel[panel["date"] >= pd.Timestamp(cfg.data.start)]
-    if metadata is not None and "sector" in metadata:
-        panel = panel.merge(metadata[["ticker", "sector"]], on="ticker", how="left")
+    if metadata is not None:
+        extra = [c for c in ("sector", "size_group") if c in metadata]
+        if extra:
+            panel = panel.merge(metadata[["ticker"] + extra], on="ticker", how="left")
     panel = panel.sort_values(["date", "ticker"]).reset_index(drop=True)
     log.info("Panel: %d rows, %d tickers, %s to %s (warmup %d days)", len(panel), panel["ticker"].nunique(),
              panel["date"].min().date(), panel["date"].max().date(), longest)

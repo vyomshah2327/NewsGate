@@ -34,6 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     fam.add_argument("--config", "-c", action="append", required=True, help="one config per horizon (repeat the flag)")
     fam.add_argument("--split", choices=["cv", "holdout"], default="cv")
     fam.add_argument("--out", default=None, help="output directory (default: <output_dir>/family)")
+    fam.add_argument("--spec", choices=["round2", "round3"], default="round2", help="which pre-registered family to compute")
     dash = add("dashboard", "launch the Streamlit dashboard")
     dash.add_argument("--port", default="8501")
     return parser
@@ -42,7 +43,10 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "family":
-        from newsgate.evaluation.family import run_family
+        if args.spec == "round3":
+            from newsgate.evaluation.family3 import run_family
+        else:
+            from newsgate.evaluation.family import run_family
 
         table = run_family([load_config(c) for c in args.config], args.split, args.out)
         print(table.round(5).to_string(index=False))

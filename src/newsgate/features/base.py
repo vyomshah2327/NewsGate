@@ -23,6 +23,9 @@ class FeatureContext:
     news: pd.DataFrame | None  # aligned, scored and clustered news (see pipeline.prepare_news)
     scorer_names: list[str]
     cfg: FeatureConfig
+    earnings: pd.DataFrame | None = None  # (ticker, reaction_date) rows, see data.earnings.reaction_days
+    origin: str = "close"  # close | open: when predictions are made (see TargetConfig.origin)
+    horizon: int = 1
 
     @property
     def index(self) -> pd.MultiIndex:

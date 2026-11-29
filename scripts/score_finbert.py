@@ -35,10 +35,17 @@ def main() -> None:
     configure_logging("INFO")
     out = Path(args.out) if args.out else Path(cfg.data.cache_dir or "data/cache") / "scores_finbert.parquet"
 
-    news = pd.read_parquet(cfg.data.news_path, columns=["Date", "Article_title", "Stock_symbol"])
-    day = news["Date"].str[:10]
-    keep = news["Stock_symbol"].isin(cfg.data.tickers) & (day >= cfg.data.start) & (day <= cfg.data.end)
-    headlines = distinct_headlines(news.loc[keep, "Article_title"])
+    if cfg.data.source == "timed":  # round 3: the library export, read through the same loader the pipeline uses
+        from newsgate.data.sources import build_sources
+
+        timed = build_sources(cfg.data).news.load()
+        headlines = distinct_headlines(timed["headline"])
+        keep = pd.Series(True, index=timed.index)
+    else:
+        news = pd.read_parquet(cfg.data.news_path, columns=["Date", "Article_title", "Stock_symbol"])
+        day = news["Date"].str[:10]
+        keep = news["Stock_symbol"].isin(cfg.data.tickers) & (day >= cfg.data.start) & (day <= cfg.data.end)
+        headlines = distinct_headlines(news.loc[keep, "Article_title"])
     if args.limit:
         headlines = headlines.iloc[: args.limit]
     print(f"{int(keep.sum()):,} articles, {len(headlines):,} distinct headlines to score")

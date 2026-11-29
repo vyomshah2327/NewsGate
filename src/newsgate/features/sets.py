@@ -6,10 +6,13 @@ import pandas as pd
 
 FEATURE_SETS: dict[str, tuple[str, ...]] = {
     "historical_rate": (),
-    "price_only": ("px",),
-    "price_attention": ("px", "att"),
-    "price_sentiment": ("px", "sent"),
-    "price_news": ("px", "att", "sent", "evt"),
+    # "cal" (scheduled earnings calendar) and "tag" (event-type tags) exist only in round 3 panels; in older
+    # panels no such columns exist, so these sets are unchanged there.
+    "price_only": ("px", "cal"),
+    "price_attention": ("px", "cal", "att"),
+    "price_sentiment": ("px", "cal", "sent"),
+    "price_news": ("px", "cal", "att", "sent", "evt", "tag"),
+    "price_tags": ("px", "cal", "tag"),
 }
 
 
