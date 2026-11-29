@@ -46,6 +46,7 @@ class DataConfig:
     source_timezone: str = "UTC"  # zone of timestamps that carry no explicit offset
     timestamp_mode: str = "auto"  # auto | datetime | date_only
     market_symbol: str = "SPY"
+    max_symbols_per_article: int | None = None  # drop articles tagged with more tickers than this (round-ups); timed source
     earnings_path: str | None = None  # optional earnings calendar (see data.earnings); enables the cal_ features
     warmup_days: int = 60
     cache_dir: str = "data/processed"
@@ -86,6 +87,8 @@ class TargetConfig:
     # close: predict at the 16:00 ET close of day t, target runs from that close.
     # open: predict just before the 09:30 ET open of day t, target runs from that open (needs timed news).
     origin: str = "close"
+    # session: the return over the horizon; gap: the overnight move from the previous close to the open (origin open, horizon 1)
+    kind: str = "session"
 
 
 @dataclass(frozen=True)
@@ -149,6 +152,10 @@ class Config:
             raise ConfigError("evaluation.holdout_fraction must be in (0, 0.5)")
         if self.target.origin not in {"close", "open"}:
             raise ConfigError("target.origin must be 'close' or 'open'")
+        if self.target.kind not in {"session", "gap"}:
+            raise ConfigError("target.kind must be 'session' or 'gap'")
+        if self.target.kind == "gap" and (self.target.origin != "open" or self.target.horizon != 1):
+            raise ConfigError("target.kind 'gap' needs origin 'open' and horizon 1")
         if self.data.timestamp_mode not in {"auto", "datetime", "date_only"}:
             raise ConfigError("data.timestamp_mode must be auto, datetime or date_only")
         if not self.sentiment.scorers:

@@ -82,7 +82,7 @@ round 2 in these ways, all chosen after seeing round 2 and disclosed here:
   (`h = 1`) or 20 (`h = 5`), seed 0. Metric: Brier score. Difference is challenger minus baseline, so
   negative means news is better.
 
-## 5. The family of tests (12 in total)
+## 5. The family of tests (12 in total, 18 after Amendment 1)
 
 For each horizon `h` in {1, 5}, against the logistic `price_only` baseline:
 
@@ -139,4 +139,37 @@ own, uncorrected, next to the family.
 
 ## 9. Deviations log
 
-(none so far)
+See Amendment 1 below. No other deviations so far.
+
+## 10. Amendment 1 (dated 2026-11-29)
+
+**Timing of this amendment.** Written on 2026-11-29, before any Round 3 news data has been downloaded,
+scored or analysed. The Round 3 price and earnings files exist, but no model has been fitted on them.
+
+**What we learned from outside and must disclose.** A teammate's separate project (SentiMove) reports, on
+his own 100 stocks and Benzinga news from 2020 to 2026, a gain from news that is largest for the overnight
+move. We have seen his summary results. They may have influenced this amendment, so the new primary test
+below should be read as informed by them. They are not evidence for our own data, which the exclusion rule
+below keeps separate.
+
+**Changes.**
+
+1. **New target "gap".** The overnight move: absolute log of the adjusted open of day t over the adjusted
+   close of the previous session, labelled large when above the ticker's 90th percentile (training rows
+   only). Prediction time and news cutoff are the same as before (just before 09:30 ET). Horizon 1 only.
+   Missing when the previous session is more than 5 calendar days earlier.
+2. **Company-specific news.** Articles tagged with more than 5 tickers are dropped (round-ups and lists).
+   The download records the tag count as `n_symbols`; a news file without it is refused.
+3. **News source.** Benzinga headlines through the Alpaca market data API (free account, exact times).
+   Finnhub, Alpha Vantage and Polygon stay available as fallbacks. News is licensed and stays out of git.
+4. **Universe exclusion.** Tickers in the teammate's project are excluded before the universe rule is
+   applied, so the 100 chosen companies are ones whose results we have not seen.
+5. **Family of 18 tests.** The six tests G1 to G6 are run on three targets (session 1, session 5, gap 1).
+   Holm correction is applied across all 18. Models, features, validation settings, decision rule and the
+   once-only holdout are unchanged. The gap configuration uses purge 5 and block length 10.
+6. **New primary test.** G1 (price + all news against price only, all rows) on the gap target, replacing
+   G2 at horizon 1. Reason: the gap is the target where an effect is best supported by prior work, and
+   all rows gives the most statistical power. The earlier primary becomes one of the 18.
+
+**Unchanged.** Nothing in the holdout has been looked at. A wide interval is still reported as inconclusive
+and a null result is still reported as a null result.

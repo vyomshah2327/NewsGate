@@ -26,6 +26,8 @@ def main() -> int:
     ap.add_argument("--news", default=None, help="timed news file (default: <data-dir>/news/news_timed.csv)")
     ap.add_argument("--timezone", default="UTC", help="zone of news timestamps that carry no offset or timezone column")
     ap.add_argument("--out", default="configs/round3_universe.csv")
+    ap.add_argument("--exclude-file", default=None,
+                    help="text or CSV file of tickers to skip because another study already used them (one per line, or a ticker column)")
     args = ap.parse_args()
 
     data = Path(args.data_dir)
@@ -51,7 +53,12 @@ def main() -> int:
 
     facts = build_facts(candidates, prices, news.groupby("ticker").size(), in_window.groupby("ticker").size(),
                         instruments, pd.DatetimeIndex(prices["SPY"]["date"]), start, end)
-    selected = select_universe(candidates, facts, start, end)
+    exclude = None
+    if args.exclude_file:
+        raw = Path(args.exclude_file).read_text().replace(",", "\n").split()
+        exclude = {t.strip().upper() for t in raw if t.strip() and t.strip().lower() != "ticker"}
+        print(f"Skipping {len(exclude)} tickers listed in {args.exclude_file}")
+    selected = select_universe(candidates, facts, start, end, exclude=exclude)
     audit = selected.attrs["audit"]
     audit.to_csv(data / "universe_audit.csv", index=False)
     selected[["ticker", "size_group", "rank_in_tercile", "market_cap", "n_news_days"]].to_csv(args.out, index=False)

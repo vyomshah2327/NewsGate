@@ -108,18 +108,20 @@ times. Round 3 repeats the test with news that carries exact publication times, 
 
 ```bash
 python scripts/fetch_round3_data.py                      # prices, earnings dates, instrument types (needs yfinance)
-# put the library news export at data/raw/round3/news/news_timed.csv
-python scripts/select_round3_universe.py                 # applies the written universe rule, no judgement calls
-python scripts/make_round3_configs.py                    # writes configs/round3_h1.yaml and round3_h5.yaml
+export ALPACA_KEY=... ALPACA_SECRET=...                  # free Alpaca account; never commit keys
+python scripts/fetch_round3_news.py --provider alpaca --start 2022-01-01   # resumable; writes data/raw/round3/news/news_timed.csv
+python scripts/select_round3_universe.py --exclude-file configs/sentimove_tickers.txt   # the written universe rule, minus tickers already seen
+python scripts/make_round3_configs.py                    # writes round3_h1, round3_h5 and round3_gap1 (Amendment 1)
 python scripts/score_finbert.py --config configs/round3_h1.yaml
 newsgate panel -c configs/round3_h1.yaml && newsgate cv -c configs/round3_h1.yaml
 newsgate panel -c configs/round3_h5.yaml && newsgate cv -c configs/round3_h5.yaml
-newsgate family -c configs/round3_h1.yaml -c configs/round3_h5.yaml --split cv --spec round3
-# freeze the configuration, then run the holdout exactly once per horizon
-newsgate holdout -c configs/round3_h1.yaml && newsgate holdout -c configs/round3_h5.yaml
-newsgate family -c configs/round3_h1.yaml -c configs/round3_h5.yaml --split holdout --spec round3
+newsgate panel -c configs/round3_gap1.yaml && newsgate cv -c configs/round3_gap1.yaml
+newsgate family -c configs/round3_h1.yaml -c configs/round3_h5.yaml -c configs/round3_gap1.yaml --split cv --spec round3
+# freeze the configuration, then run the holdout exactly once per configuration
+newsgate holdout -c configs/round3_h1.yaml && newsgate holdout -c configs/round3_h5.yaml && newsgate holdout -c configs/round3_gap1.yaml
+newsgate family -c configs/round3_h1.yaml -c configs/round3_h5.yaml -c configs/round3_gap1.yaml --split holdout --spec round3
 ```
 
 New in the code: `target.origin: open` (open-based timing and open-to-close targets), the `timed` data source,
 earnings calendar features (`cal_`, part of the baseline), event-type tags (`tag_`), and the round 3 family of
-12 tests in `newsgate.evaluation.family3`.
+18 tests (three targets, Amendment 1) in `newsgate.evaluation.family3`.

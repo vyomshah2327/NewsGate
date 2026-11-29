@@ -3,10 +3,15 @@
     export NEWS_API_KEY=your_key_here          # never paste a key into a file or a chat
     python scripts/fetch_round3_news.py --provider finnhub --start 2025-11-30 --end 2026-11-27
     python scripts/fetch_round3_news.py --provider alphavantage --start 2022-01-01 --end 2026-11-27
+
+    # Alpaca (Benzinga news with exact times, free account, history from about 2016) needs two variables:
+    export ALPACA_KEY=...  ALPACA_SECRET=...
+    python scripts/fetch_round3_news.py --provider alpaca --start 2022-01-01 --end 2026-11-27
     python scripts/fetch_round3_news.py --provider polygon --start 2024-01-01 --end 2026-11-27
 
 Providers (check each one's current plan limits and terms of use before relying on them):
 
+* alpaca        free account; Benzinga news with exact times, history from about 2016. Recommended.
 * finnhub       free key; the free plan only reaches back about one year.
 * alphavantage  free key allows very few calls per day; a paid key is needed for a multi-year download.
 * polygon       free key is rate limited to a few calls a minute; history depth depends on the plan.
@@ -34,15 +39,15 @@ from typing import Callable
 
 import pandas as pd
 
-COLUMNS = ["ticker", "datetime", "timezone", "headline", "source", "url"]
+COLUMNS = ["ticker", "datetime", "timezone", "headline", "source", "url", "n_symbols"]
 Fetcher = Callable[[str], object]
 
 
-def http_get_json(url: str, retries: int = 5, pause: float = 5.0):
+def http_get_json(url: str, retries: int = 5, pause: float = 5.0, headers: dict | None = None):
     """GET a URL and parse JSON, waiting and retrying when the service says "too many requests"."""
     for attempt in range(retries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "newsgate-research"}), timeout=60) as resp:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "newsgate-research", **(headers or {})}), timeout=60) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             if exc.code in (429, 500, 502, 503) and attempt < retries - 1:
@@ -66,8 +71,8 @@ class Provider:
     page_cap = 10**9          # a response this long may have been cut off, so the window is split
     seconds_between_calls = 1.0
 
-    def __init__(self, key: str, fetch: Fetcher = http_get_json):
-        self.key, self.fetch = key, fetch
+    def __init__(self, key: str, fetch: Fetcher = http_get_json, secret: str | None = None):
+        self.key, self.fetch, self.secret = key, fetch, secret
 
     def window(self, ticker: str, start: date, end: date) -> list[dict]:
         raise NotImplementedError
@@ -138,7 +143,34 @@ class Polygon(Provider):
         return out
 
 
-PROVIDERS = {"finnhub": Finnhub, "alphavantage": AlphaVantage, "polygon": Polygon}
+class Alpaca(Provider):
+    """Benzinga news through the Alpaca market data API. Each article lists every ticker it is tagged with."""
+
+    name = "alpaca"
+    seconds_between_calls = 0.35  # the free plan allows 200 calls a minute; stay under it
+
+    def window(self, ticker, start, end):
+        base = {"symbols": ticker, "start": f"{start.isoformat()}T00:00:00Z", "end": f"{end.isoformat()}T23:59:59Z",
+                "limit": 50, "sort": "asc", "include_content": "false"}
+        headers = {"APCA-API-KEY-ID": self.key, "APCA-API-SECRET-KEY": self.secret or ""}
+        out, token = [], None
+        while True:
+            params = {**base, **({"page_token": token} if token else {})}
+            data = self.fetch(f"https://data.alpaca.markets/v1beta1/news?{urllib.parse.urlencode(params)}", headers=headers) or {}
+            for item in data.get("news") or []:
+                if not item.get("created_at") or not item.get("headline"):
+                    continue
+                ts = datetime.fromisoformat(item["created_at"].replace("Z", "+00:00"))
+                out.append({"ticker": ticker, "datetime": _utc(ts), "headline": item["headline"],
+                            "source": item.get("source", ""), "url": item.get("url", ""),
+                            "n_symbols": len(item.get("symbols") or [])})
+            token = data.get("next_page_token")
+            if not token:
+                return out
+            time.sleep(self.seconds_between_calls)
+
+
+PROVIDERS = {"alpaca": Alpaca, "finnhub": Finnhub, "alphavantage": AlphaVantage, "polygon": Polygon}
 
 
 def fetch_range(provider: Provider, ticker: str, start: date, end: date, sleep: Callable[[float], None] = time.sleep) -> list[dict]:
@@ -166,7 +198,7 @@ def fetch_ticker(provider: Provider, ticker: str, start: date, end: date, sleep:
     rows: list[dict] = []
     for a, b in months(start, end):
         rows += fetch_range(provider, ticker, a, b, sleep)
-    frame = pd.DataFrame(rows, columns=["ticker", "datetime", "headline", "source", "url"])
+    frame = pd.DataFrame(rows, columns=["ticker", "datetime", "headline", "source", "url", "n_symbols"])
     frame = frame.drop_duplicates(["datetime", "headline"]).sort_values("datetime")
     frame.insert(2, "timezone", "UTC")
     return frame[COLUMNS]
@@ -184,10 +216,16 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="download tickers again even if their file exists")
     args = ap.parse_args()
 
-    key = os.environ.get(args.key_env)
-    if not key:
-        raise SystemExit(f"Set the environment variable {args.key_env} to your API key first (see the top of this file).")
-    provider = PROVIDERS[args.provider](key)
+    if args.provider == "alpaca":
+        key, secret = os.environ.get("ALPACA_KEY", "").strip(), os.environ.get("ALPACA_SECRET", "").strip()
+        if not key or not secret:
+            raise SystemExit("Set the environment variables ALPACA_KEY and ALPACA_SECRET first (see the top of this file).")
+        provider = Alpaca(key, secret=secret)
+    else:
+        key = os.environ.get(args.key_env)
+        if not key:
+            raise SystemExit(f"Set the environment variable {args.key_env} to your API key first (see the top of this file).")
+        provider = PROVIDERS[args.provider](key)
     out = Path(args.out)
     (out / "by_ticker").mkdir(parents=True, exist_ok=True)
     tickers = list(pd.read_csv(args.candidates)["ticker"])[: args.limit_tickers]

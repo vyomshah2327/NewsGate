@@ -64,7 +64,8 @@ def build_facts(
 
 
 def select_universe(candidates: pd.DataFrame, facts: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp,
-                    rule: UniverseRule = UniverseRule(), quota: dict[str, int] | None = None) -> pd.DataFrame:
+                    rule: UniverseRule = UniverseRule(), quota: dict[str, int] | None = None,
+                    exclude: set[str] | None = None) -> pd.DataFrame:
     """Return the chosen tickers with ``size_group`` and the reason each rejected candidate failed."""
     quota = quota or QUOTA
     need_earn = rule.min_earnings_share * expected_quarters(start, end)
@@ -81,6 +82,8 @@ def select_universe(candidates: pd.DataFrame, facts: pd.DataFrame, start: pd.Tim
             why.append("too few timed articles")
         if r.n_earnings < need_earn:
             why.append("too few earnings dates")
+        if exclude and r.ticker in exclude:
+            why.append("already used in another study")
         reasons.append("; ".join(why))
     merged["rejected_because"] = reasons
     merged["size_group"] = merged["size_tercile"]

@@ -1,14 +1,15 @@
 """The pre-registered family of tests for round 3 (see docs/preregistration_round3.md).
 
-For each horizon there are six comparisons against the logistic price-only model, whose features
-already include the scheduled earnings calendar:
+For each target there are six comparisons against the logistic price-only model, whose features
+already include the scheduled earnings calendar. The targets are the open to close move over 1 session,
+over 5 sessions, and the overnight gap (close to the next open), so the family has 18 tests:
 
 * G1 price + all news (all rows), G2 the same on earnings reaction days, G3 on high-attention days,
   G4 on the small liquidity group, G5 price + event-type tags (all rows), G6 the gate.
 
-With two horizons that is twelve tests, and Holm correction is applied across all twelve together. The
-single primary test is G2 at the shortest horizon. Nothing is fit or tuned here: every test only compares
-out-of-fold predictions that already exist.
+Holm correction is applied across all of them together. The single primary test is G1 (price + all news, all
+rows) on the overnight gap target. Nothing is fit or tuned here: every test only compares out-of-fold
+predictions that already exist.
 """
 
 from __future__ import annotations
@@ -56,30 +57,33 @@ TESTS: list[tuple[str, str, str, str, Callable[[pd.DataFrame], pd.Series]]] = [
     ("G5", "price + event tags", TAGS, "all rows", all_rows),
     ("G6", "gate", "p__gate", "gate rows", all_rows),
 ]
-PRIMARY_TEST = "G2"
+PRIMARY_TEST = "G1"
+PRIMARY_TARGET = "gap"
 
 
-def compute_family(frames: Mapping[int, pd.DataFrame], eval_cfgs: Mapping[int, EvalConfig]) -> pd.DataFrame:
-    """Run all tests. ``frames`` maps horizon to out-of-fold rows that also carry the subset columns."""
-    primary_horizon = min(frames)
+def compute_family(frames: Mapping[tuple[str, int], pd.DataFrame],
+                   eval_cfgs: Mapping[tuple[str, int], EvalConfig]) -> pd.DataFrame:
+    """Run all tests. ``frames`` maps (target kind, horizon) to out-of-fold rows that also carry the subset columns."""
     rows = []
-    for horizon in sorted(frames):
-        frame = frames[horizon]
+    for key in sorted(frames):
+        kind, horizon = key
+        frame = frames[key]
         for test_id, label, challenger, subset, mask in TESTS:
             part = frame[mask(frame)]
-            result = compare_models(part, [(label, challenger, PRICE_ONLY)], eval_cfgs[horizon])
+            result = compare_models(part, [(label, challenger, PRICE_ONLY)], eval_cfgs[key])
             if result.empty:
-                raise ValueError(f"{test_id} at horizon {horizon} has no rows; check the prediction columns and subsets")
+                raise ValueError(f"{test_id} on the {kind} target at horizon {horizon} has no rows; "
+                                 "check the prediction columns and subsets")
             row = result.iloc[0].to_dict()
-            row.update({"test": test_id, "horizon": horizon, "subset": subset,
-                        "primary": test_id == PRIMARY_TEST and horizon == primary_horizon})
+            row.update({"test": test_id, "target": kind, "horizon": horizon, "subset": subset,
+                        "primary": test_id == PRIMARY_TEST and kind == PRIMARY_TARGET})
             rows.append(row)
     table = pd.DataFrame(rows)
     table["p_holm_family"] = holm_adjust(table["p_value"].to_numpy())
     table["family_size"] = len(table)
-    alpha = eval_cfgs[primary_horizon].alpha
+    alpha = next(iter(eval_cfgs.values())).alpha
     table["significant_family"] = (table["p_holm_family"] < alpha) & (table["mean_diff"] < 0) & (table["ci_high"] < 0)
-    cols = ["test", "horizon", "comparison", "subset", "primary", "n_rows", "n_dates", "baseline_brier", "mean_diff",
+    cols = ["test", "target", "horizon", "comparison", "subset", "primary", "n_rows", "n_dates", "baseline_brier", "mean_diff",
             "relative_change_pct", "ci_low", "ci_high", "p_value", "p_holm_family", "significant_family", "family_size"]
     return table[cols]
 
@@ -102,11 +106,11 @@ def _load_frame(cfg: Config, split: str) -> pd.DataFrame:
 
 
 def run_family(cfgs: list[Config], split: str = "cv", out_dir: str | Path | None = None) -> pd.DataFrame:
-    by_horizon = {c.target.horizon: c for c in cfgs}
-    if len(by_horizon) != len(cfgs):
-        raise ValueError("Each configuration must use a different horizon")
-    table = compute_family({h: _load_frame(c, split) for h, c in by_horizon.items()},
-                           {h: c.evaluation for h, c in by_horizon.items()})
+    by_key = {(c.target.kind, c.target.horizon): c for c in cfgs}
+    if len(by_key) != len(cfgs):
+        raise ValueError("Each configuration must use a different target and horizon")
+    table = compute_family({k: _load_frame(c, split) for k, c in by_key.items()},
+                           {k: c.evaluation for k, c in by_key.items()})
     target = Path(out_dir) if out_dir else Path(cfgs[0].run.output_dir) / "family"
     target.mkdir(parents=True, exist_ok=True)
     table.to_csv(target / f"family3_{split}.csv", index=False)

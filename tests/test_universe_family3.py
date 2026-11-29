@@ -91,20 +91,24 @@ def _eval_cfg():
     return dataclasses.replace(small_config().evaluation, bootstrap_resamples=2000)  # the registered number
 
 
-def test_family3_has_twelve_tests_and_the_primary_is_earnings_days_at_the_short_horizon():
-    cfgs = {1: _eval_cfg(), 5: _eval_cfg()}
-    table = family3.compute_family({1: _frames(seed=1), 5: _frames(seed=2)}, cfgs)
-    assert len(table) == 12 and (table["family_size"] == 12).all()
+KEYS = [("session", 1), ("session", 5), ("gap", 1)]
+
+
+def test_family3_has_eighteen_tests_and_the_primary_is_all_rows_on_the_gap_target():
+    cfgs = {k: _eval_cfg() for k in KEYS}
+    table = family3.compute_family({k: _frames(seed=i) for i, k in enumerate(KEYS)}, cfgs)
+    assert len(table) == 18 and (table["family_size"] == 18).all()
     primary = table[table["primary"]]
-    assert len(primary) == 1 and primary.iloc[0]["test"] == "G2" and primary.iloc[0]["horizon"] == 1
+    assert len(primary) == 1 and primary.iloc[0]["test"] == "G1" and primary.iloc[0]["target"] == "gap"
+    assert set(table["target"]) == {"session", "gap"}
     assert set(table["subset"]) == {"all rows", "earnings reaction days", "high-attention days", "small liquidity group", "gate rows"}
     assert (table["p_holm_family"] >= table["p_value"] - 1e-12).all()
     assert not table["significant_family"].any()  # no effect in the data, so nothing may be significant
 
 
 def test_family3_flags_a_real_improvement():
-    cfgs = {1: _eval_cfg(), 5: _eval_cfg()}
-    table = family3.compute_family({1: _frames(effect=0.6, seed=1), 5: _frames(effect=0.6, seed=2)}, cfgs)
+    cfgs = {k: _eval_cfg() for k in KEYS}
+    table = family3.compute_family({k: _frames(effect=0.6, seed=i) for i, k in enumerate(KEYS)}, cfgs)
     all_rows = table[table["subset"] == "all rows"]
     assert (all_rows["mean_diff"] < 0).all() and all_rows["significant_family"].all()
 

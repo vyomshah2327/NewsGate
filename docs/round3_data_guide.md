@@ -58,6 +58,15 @@ If bulk export is not possible from any of these, tell me what *is* possible (fo
 last 12 months" or "only 50 tickers") and I will adapt the plan. Do not scrape the terminal screens by
 hand and do not break a licence agreement: ask the library what is permitted for research.
 
+## 1a. Recommended: Alpaca (Benzinga news, exact times, about 2016 onwards)
+
+1. Create a free account at alpaca.markets and generate an API key and secret in the dashboard.
+   Never paste them into chat, files or git. Use environment variables only.
+2. In the terminal: `export ALPACA_KEY=...` and `export ALPACA_SECRET=...`
+3. Trial: `python scripts/fetch_round3_news.py --provider alpaca --start 2022-01-01 --limit-tickers 3`
+4. Full run (resumable, safe to stop and restart): same command without `--limit-tickers`.
+5. The file has an `n_symbols` column; Round 3 drops articles with more than 5 tickers.
+
 ## 1b. Timed news from a web API (instead of the library)
 
 `scripts/fetch_round3_news.py` downloads headlines with exact UTC times from Finnhub, Alpha Vantage or

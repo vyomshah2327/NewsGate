@@ -91,7 +91,7 @@ def build_panel(
     features = default_pipeline(include_news=True, tags=cfg.features.use_tags, calendar=react is not None).build(ctx)
     if cfg.target.origin == "open":
         features = _lag_price_features(features)
-    targets = add_targets(stock_prices, market, cfg.target.horizon, cfg.target.origin)
+    targets = add_targets(stock_prices, market, cfg.target.horizon, cfg.target.origin, cfg.target.kind)
     panel = features.join(targets, how="left").reset_index()
 
     longest = max(max(cfg.features.momentum_windows), max(cfg.features.vol_windows))

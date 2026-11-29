@@ -155,6 +155,7 @@ TIMED_ALIASES = {
     "publisher": ("source", "publisher", "provider"),
     "url": ("url", "link"),
     "timezone": ("timezone", "tz", "time_zone"),
+    "n_symbols": ("n_symbols", "symbol_count", "n_tickers"),
 }
 
 
@@ -179,8 +180,10 @@ class TimedNewsSource(NewsSource):
     """
 
     def __init__(self, path: str | Path, tickers: Iterable[str] | None = None, start: str | None = None,
-                 end: str | None = None, source_tz: str = "UTC", timestamp_mode: str = "datetime"):
+                 end: str | None = None, source_tz: str = "UTC", timestamp_mode: str = "datetime",
+                 max_symbols: int | None = None):
         self.path = Path(path)
+        self.max_symbols = max_symbols
         self.tickers = list(tickers) if tickers else None
         self.start, self.end = start, end
         self.source_tz = source_tz
@@ -204,6 +207,11 @@ class TimedNewsSource(NewsSource):
         frame["ticker"] = frame["ticker"].astype(str).str.strip().str.upper()
         if self.tickers:
             frame = frame[frame["ticker"].isin(self.tickers)]
+        if self.max_symbols is not None:
+            if "n_symbols" not in frame:
+                raise SchemaError(f"News file {self.path} has no n_symbols column, so articles about many tickers cannot be dropped")
+            known = pd.to_numeric(frame["n_symbols"], errors="coerce")
+            frame = frame[known.isna() | (known <= self.max_symbols)]  # unknown counts are kept
         for col in ("url", "publisher"):
             if col not in frame:
                 frame[col] = None
@@ -360,7 +368,8 @@ def build_sources(cfg: DataConfig) -> Sources:
         raise ValueError("Real data needs data.tickers, or data.n_tickers together with data.metadata_path")
 
     if cfg.source == "timed":
-        timed_news = TimedNewsSource(cfg.news_path, tickers, cfg.start, cfg.end, cfg.source_timezone, cfg.timestamp_mode)
+        timed_news = TimedNewsSource(cfg.news_path, tickers, cfg.start, cfg.end, cfg.source_timezone, cfg.timestamp_mode,
+                                     cfg.max_symbols_per_article)
         timed_prices = PricesWithBenchmark(FnspidPriceSource(cfg.price_dir, cfg.start, cfg.end), cfg.market_symbol)
         return Sources(timed_news, timed_prices, meta_loader, tickers)
     news = FnspidNewsSource(cfg.news_path, tickers, cfg.start, cfg.end, cfg.source_timezone, cfg.timestamp_mode)
