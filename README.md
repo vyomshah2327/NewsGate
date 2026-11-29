@@ -107,7 +107,6 @@ times. Round 3 repeats the test with news that carries exact publication times, 
 `docs/round3_data_guide.md`.
 
 ```bash
-python scripts/fetch_round3_data.py                      # prices, earnings dates, instrument types (needs yfinance)
 # news: the shared Benzinga files (Amendment 2). The free Alpaca plan has no history before about April 2026.
 python scripts/convert_sentimove_news.py --news-dir data/sentimove_data/data/news
 python scripts/fetch_round3_data.py --tickers-file configs/round3_tickers.txt --start 2015-06-01   # prices and earnings (yfinance)
