@@ -59,7 +59,7 @@ def fetch_one(yf, ticker: str, start: str, out: Path) -> dict:
         except Exception as exc:  # metadata is optional; the selection rule will treat it as unknown
             info["error"] += f"info: {exc}; "
         try:
-            earn = t.get_earnings_dates(limit=40)
+            earn = t.get_earnings_dates(limit=60)
             if earn is not None and len(earn):
                 idx = pd.DatetimeIndex(earn.index)
                 et = idx.tz_convert("America/New_York") if idx.tz is not None else idx.tz_localize("America/New_York")
@@ -89,6 +89,7 @@ def sha256(path: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--candidates", default="configs/round3_candidates.csv")
+    ap.add_argument("--tickers-file", default=None, help="plain text file of tickers (one per line); used instead of --candidates")
     ap.add_argument("--start", default="2021-10-01", help="earliest price date (a few months before the news window)")
     ap.add_argument("--out", default="data/raw/round3")
     ap.add_argument("--pause", type=float, default=0.5, help="seconds between tickers")
@@ -98,7 +99,11 @@ def main() -> int:
 
     out = Path(args.out)
     (out / "prices").mkdir(parents=True, exist_ok=True)
-    tickers = list(pd.read_csv(args.candidates)["ticker"]) + ["SPY"]
+    if args.tickers_file:
+        tickers = [t.strip().upper() for t in Path(args.tickers_file).read_text().split() if t.strip()]
+    else:
+        tickers = list(pd.read_csv(args.candidates)["ticker"])
+    tickers = tickers + ["SPY"]
     log = []
     for i, ticker in enumerate(tickers, 1):
         row = fetch_one(yf, ticker, args.start, out)

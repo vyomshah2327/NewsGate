@@ -108,9 +108,10 @@ times. Round 3 repeats the test with news that carries exact publication times, 
 
 ```bash
 python scripts/fetch_round3_data.py                      # prices, earnings dates, instrument types (needs yfinance)
-export ALPACA_KEY=... ALPACA_SECRET=...                  # free Alpaca account; never commit keys
-python scripts/fetch_round3_news.py --provider alpaca --start 2022-01-01   # resumable; writes data/raw/round3/news/news_timed.csv
-python scripts/select_round3_universe.py   # the written universe rule, no judgement calls
+# news: the shared Benzinga files (Amendment 2). The free Alpaca plan has no history before about April 2026.
+python scripts/convert_sentimove_news.py --news-dir data/sentimove_data/data/news
+python scripts/fetch_round3_data.py --tickers-file configs/round3_tickers.txt --start 2015-06-01   # prices and earnings (yfinance)
+python scripts/build_fixed_universe.py                   # liquidity terciles for the fixed 100 tickers
 python scripts/make_round3_configs.py                    # writes round3_h1, round3_h5 and round3_gap1 (Amendment 1)
 python scripts/score_finbert.py --config configs/round3_h1.yaml
 newsgate panel -c configs/round3_h1.yaml && newsgate cv -c configs/round3_h1.yaml

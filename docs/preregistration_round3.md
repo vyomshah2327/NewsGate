@@ -173,3 +173,44 @@ below should be read as informed by them. They are not evidence for our own data
 
 **Unchanged.** Nothing in the holdout has been looked at. A wide interval is still reported as inconclusive
 and a null result is still reported as a null result.
+
+## 11. Amendment 2 (dated 2026-11-29, evening)
+
+**Timing.** Written before any model was fitted on Round 3 news and before the prices for the new universe were
+downloaded. The only data inspected was the shape of the shared news files: number of rows per year and ticker,
+and how many tickers each article is tagged with. No returns, targets or predictions were looked at.
+
+**Why.** The free Alpaca account returned no news before April 2026 (a 2023 test window returned zero
+articles), so the planned download is not possible. A teammate shared the Benzinga headline files he downloaded
+earlier: 100 tickers, about 420,000 rows (one per ticker per article), exact UTC times, January 2016 to
+December 2025, with the list of tickers tagged on each article.
+
+**Changes (these replace the corresponding items in Amendment 1 and section 2).**
+
+1. **News source.** The shared Benzinga files, converted by `scripts/convert_sentimove_news.py`. Rows before
+   2016-01-01 (a handful of stray rows) are dropped, and duplicate (ticker, article id) rows are removed.
+   The company-specific filter (at most 5 tickers per article) from Amendment 1 stays.
+2. **Universe.** The 100 tickers in the shared files, with no selection rule and no replacement. The candidate
+   list and the selection rule in section 2 are not used. All are large, heavily traded US companies.
+3. **Liquidity groups (test G4).** Terciles of median daily dollar volume over each ticker's first two years of
+   price history, computed before any validation or holdout period. The lowest third is the "small liquidity
+   group". It means the least liquid of these large companies, not small companies in general.
+4. **Window.** News and prices from January 2016 to December 2025. Prices start in 2015 so that features have
+   history. The holdout remains the last 20% of dates, so it covers roughly the last two years.
+5. **Earnings dates.** yfinance, up to 60 past announcements per ticker. Coverage for early years may be
+   incomplete, and the pre-registered requirement of at least 80% of expected quarters is no longer applied
+   (there is no selection step). Earnings coverage per ticker will be reported.
+
+**Unchanged.** Targets (session 1, session 5, gap), models, features, validation settings, the family of 18 tests,
+the primary test (G1 on the gap), the decision rule and the single holdout run.
+
+**Independence, stated plainly.** The same 100 stocks and a similar period (a 2024 to 2025 holdout) were used by
+the teammate's SentiMove project, and we have seen his summary results. This round is therefore not an
+independent test of his findings. What it adds is a different design: a price-only baseline that already
+contains the earnings calendar, probability forecasts of large moves scored by the Brier score, a block
+bootstrap with Holm correction over 18 tests, and a holdout that is run once. If the result agrees with his, it
+supports it under a stricter test. If it does not, we report that.
+
+**Further limitations.** Large, heavily covered companies only, so the answer may not carry over to small
+companies. Headline only. The 2016 to 2019 news is thinner than later years (about 26,000 rows a year against about
+58,000 from 2022). The news file was shared by a teammate and was not collected or checked by us.
