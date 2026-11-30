@@ -20,6 +20,7 @@ data/*
 
 # run outputs
 outputs/
+outputs_archive/
 
 *.egg-info/
 build/
