@@ -22,7 +22,7 @@ A null result (news adds nothing) is an acceptable and useful finding. Any gain 
 * **Round 3** (Benzinga news with exact times, 100 large US stocks, 2016 to 2025, predicting just before the open): holdout run once, none of 18 tests significant after correction. The primary test (overnight gap, all rows) improved the Brier score by 0.39%, interval including zero.
 * **Exploratory, not confirmed**: predicting the overnight gap minus the market's gap shows a clear gain in cross-validation (about 0.9% on all rows, 4% on earnings and high-attention days). The holdout is spent, so this needs fresh data (2026 news) before it can be claimed.
 
-**Round 4 (planned, pre-registered in `docs/preregistration_round4.md`)**: one confirmation test of the market-adjusted overnight gap on fresh 2026 news from the Alpaca feed.
+**Round 4** (pre-registered in `docs/preregistration_round4.md`, run once on 146 days of fresh 2026 news from the Alpaca feed): the market-adjusted overnight gap idea was **not confirmed**. Primary test: news made the Brier score 0.38% worse (corrected p 0.21). Secondary: better on high-attention days (-5.3%), worse on earnings days (+23%, only 228 rows). 2026 was far more volatile than the training years, and the new feed covers more days with news, so the test is also affected by a change of regime and vendor. Commands:
 
 ```bash
 python scripts/fetch_round3_news.py --provider alpaca --candidates configs/round3_universe.csv --start 2026-04-01 --out data/raw/round4/alpaca_2026

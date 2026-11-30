@@ -1,0 +1,2 @@
+comparison,challenger,baseline,n_rows,baseline_brier,mean_diff,relative_change_pct,ci_low,ci_high,n_dates,p_value,p_holm,challenger_better
+logistic: + all news vs price-only,p__logistic__price_news,p__logistic__price_only,14600,0.24732246729715732,0.0009428749579346419,0.38123303888998483,-0.0003537459892380693,0.001648534735803501,146,0.214,0.214,False
