@@ -103,3 +103,17 @@ def test_alpaca_sends_keys_follows_pages_and_counts_symbols():
     assert calls[0][1] == {"APCA-API-KEY-ID": "KEY", "APCA-API-SECRET-KEY": "SECRET"}
     assert "page_token=t1" in calls[1][0] and "symbols=AAPL" in calls[0][0]
     assert "n_symbols" in fetch.COLUMNS
+
+
+def test_market_adjusted_gap_subtracts_the_benchmark_gap():
+    from newsgate.labels import market_overnight_gap
+
+    stock = _prices(["2025-03-03", "2025-03-04", "2025-03-05"])
+    spy = _prices(["2025-03-03", "2025-03-04", "2025-03-05"]).assign(ticker="SPY", open=lambda d: d["close"] + 2.0)
+    mkt_gap = market_overnight_gap(pd.concat([stock, spy]), "SPY")
+    assert mkt_gap.loc[pd.Timestamp("2025-03-04")] == pytest.approx(np.log(103.0 / 100.0))
+    out = add_targets(stock, mkt_gap.reset_index(), 1, origin="open", kind="gap_excess")
+    row = out.loc[("AAA", pd.Timestamp("2025-03-04"))]
+    assert row["tgt_fwd_ret"] == pytest.approx(np.log(101.5 / 100.0) - np.log(103.0 / 100.0))
+    with pytest.raises(ValueError):
+        add_targets(stock, pd.DataFrame({"date": [], "mkt_logret": []}), 1, origin="open", kind="gap_excess")

@@ -152,10 +152,10 @@ class Config:
             raise ConfigError("evaluation.holdout_fraction must be in (0, 0.5)")
         if self.target.origin not in {"close", "open"}:
             raise ConfigError("target.origin must be 'close' or 'open'")
-        if self.target.kind not in {"session", "gap"}:
-            raise ConfigError("target.kind must be 'session' or 'gap'")
-        if self.target.kind == "gap" and (self.target.origin != "open" or self.target.horizon != 1):
-            raise ConfigError("target.kind 'gap' needs origin 'open' and horizon 1")
+        if self.target.kind not in {"session", "gap", "gap_excess"}:
+            raise ConfigError("target.kind must be 'session', 'gap' or 'gap_excess'")
+        if self.target.kind in {"gap", "gap_excess"} and (self.target.origin != "open" or self.target.horizon != 1):
+            raise ConfigError("target.kind 'gap' and 'gap_excess' need origin 'open' and horizon 1")
         if self.data.timestamp_mode not in {"auto", "datetime", "date_only"}:
             raise ConfigError("data.timestamp_mode must be auto, datetime or date_only")
         if not self.sentiment.scorers:

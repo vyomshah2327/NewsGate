@@ -12,7 +12,7 @@ from newsgate.data.cleaning import deduplicate_news
 from newsgate.events import cluster_headlines
 from newsgate.features.base import FeatureContext
 from newsgate.features.pipeline import default_pipeline
-from newsgate.labels import add_targets, market_returns
+from newsgate.labels import add_targets, market_overnight_gap, market_returns
 from newsgate.logging_utils import get_logger
 from newsgate.sentiment import create_scorer, score_news
 
@@ -83,6 +83,8 @@ def build_panel(
     stock_prices = all_prices[all_prices["ticker"].isin(tickers)].copy()
     calendar = TradingCalendar.from_prices(stock_prices)
     market = market_returns(all_prices, cfg.data.market_symbol, tickers)
+    if cfg.target.kind == "gap_excess":
+        market = market.merge(market_overnight_gap(all_prices, cfg.data.market_symbol).reset_index(), on="date", how="left")
     prepared, scorer_names = prepare_news(news[news["ticker"].isin(tickers)], calendar, cfg, cache_dir)
 
     react = reaction_days(earnings[earnings["ticker"].isin(tickers)], calendar) if earnings is not None else None
