@@ -1,0 +1,6 @@
+{
+  "split": "holdout",
+  "n_rows": 50400,
+  "n_dates": 504,
+  "positive_rate": 0.1069047619047619
+}

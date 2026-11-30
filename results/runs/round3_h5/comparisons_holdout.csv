@@ -1,0 +1,4 @@
+comparison,challenger,baseline,n_rows,baseline_brier,mean_diff,relative_change_pct,ci_low,ci_high,n_dates,p_value,p_holm,challenger_better
+logistic: + all news vs price-only,p__logistic__price_news,p__logistic__price_only,50400,0.09199346462315874,3.916747154094987e-05,0.04257636311600522,-0.00012626377833008842,0.0001638334884375573,504,0.705,0.705,False
+gate vs price-only,p__gate,p__logistic__price_only,50400,0.09199346462315874,-9.753516981711588e-05,-0.10602402052869529,-0.00024052671858089853,-1.355855704756705e-05,504,0.005,0.015,True
+gate vs news model,p__gate,p__logistic__price_news,50400,0.09203263209469967,-0.00013670264135806577,-0.14853714193178957,-0.0002441262428068998,-1.8233779180754175e-05,504,0.025,0.05,True

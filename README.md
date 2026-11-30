@@ -16,12 +16,22 @@ It is a group project for DS3000/DS9000 (Introduction to Machine Learning, Weste
 
 A null result (news adds nothing) is an acceptable and useful finding. Any gain would show association with price moves, not that news causes them, and this is not investment advice.
 
+## Results so far
+
+* **Round 2** (FNSPID, date-only timestamps, 523 tickers): no evidence that news improves forecasts of large moves. Holdout run once, none of 10 tests significant.
+* **Round 3** (Benzinga news with exact times, 100 large US stocks, 2016 to 2025, predicting just before the open): holdout run once, none of 18 tests significant after correction. The primary test (overnight gap, all rows) improved the Brier score by 0.39%, interval including zero.
+* **Exploratory, not confirmed**: predicting the overnight gap minus the market's gap shows a clear gain in cross-validation (about 0.9% on all rows, 4% on earnings and high-attention days). The holdout is spent, so this needs fresh data (2026 news) before it can be claimed.
+
+Tables are indexed in `results/README.md`. Data layout and what is not in git: `docs/data_inventory.md`. Plans and amendments: `docs/preregistration.md`, `docs/preregistration_round3.md`.
+
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
 | `docs/proposal.tex` | The two-page proposal |
-| `configs/` | `default.yaml` (real FNSPID run) and `synthetic.yaml` (offline demo) |
+| `configs/` | `default.yaml`, `synthetic.yaml`, frozen `round2_*` and `round3_*` configs, `explore_gap_excess.yaml` (exploratory only) |
+| `results/` | Result tables, per-run evidence and logs (index in `results/README.md`) |
+| `scripts/` | Data preparation, news download and conversion, FinBERT scoring, config generation |
 | `src/newsgate/data/` | Sources (FNSPID, yfinance, synthetic), cleaning, trading calendar, timestamp alignment, sampling |
 | `src/newsgate/sentiment/` | VADER, Loughran and McDonald, FinBERT scorers behind one interface |
 | `src/newsgate/events/` | Headline clustering into events and novelty |
