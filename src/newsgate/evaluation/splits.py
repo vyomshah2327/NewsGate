@@ -31,7 +31,8 @@ class SplitPlan:
 
 
 class PurgedExpandingWindowSplit:
-    def __init__(self, min_train_days: int, test_block_days: int, purge_days: int, holdout_fraction: float):
+    def __init__(self, min_train_days: int, test_block_days: int, purge_days: int, holdout_fraction: float,
+                 holdout_start: str | None = None):
         if purge_days < 1:
             raise ValueError("purge_days must be at least 1")
         if min_train_days <= purge_days:
@@ -40,11 +41,15 @@ class PurgedExpandingWindowSplit:
         self.test_block_days = test_block_days
         self.purge_days = purge_days
         self.holdout_fraction = holdout_fraction
+        self.holdout_start = holdout_start
 
     def partition(self, dates: np.ndarray) -> SplitPlan:
         unique = np.unique(np.asarray(dates, dtype="datetime64[ns]"))
         n = len(unique)
-        hold_idx = int(n * (1.0 - self.holdout_fraction))
+        if self.holdout_start is not None:  # an explicit start date: the holdout is every date from there on
+            hold_idx = int(np.searchsorted(unique, np.datetime64(self.holdout_start, "ns")))
+        else:
+            hold_idx = int(n * (1.0 - self.holdout_fraction))
         dev = unique[: max(hold_idx - self.purge_days, 0)]
         holdout = unique[hold_idx:]
         if len(dev) < self.min_train_days + self.test_block_days // 2:

@@ -117,3 +117,17 @@ def test_market_adjusted_gap_subtracts_the_benchmark_gap():
     assert row["tgt_fwd_ret"] == pytest.approx(np.log(101.5 / 100.0) - np.log(103.0 / 100.0))
     with pytest.raises(ValueError):
         add_targets(stock, pd.DataFrame({"date": [], "mkt_logret": []}), 1, origin="open", kind="gap_excess")
+
+
+def test_explicit_holdout_start_and_skipped_period():
+    from newsgate.evaluation import PurgedExpandingWindowSplit
+
+    dates = pd.bdate_range("2020-01-01", periods=600).to_numpy()
+    plan = PurgedExpandingWindowSplit(200, 60, 5, 0.2, holdout_start="2021-09-01").partition(dates)
+    assert plan.holdout_dates.min() >= np.datetime64("2021-09-01") and plan.holdout_dates.min() < np.datetime64("2021-09-04")
+    assert plan.dev_dates.max() < plan.holdout_dates.min() - np.timedelta64(5, "D") + np.timedelta64(1, "D")
+    with pytest.raises(Exception):
+        config_from_dict({"data": {"source": "synthetic", "skip_from": "2026-01-01"}})
+    cfg = config_from_dict({"data": {"source": "synthetic", "skip_from": "2026-01-01", "skip_to": "2026-04-28"},
+                            "evaluation": {"holdout_start": "2026-05-01"}})
+    assert cfg.evaluation.holdout_start == "2026-05-01"

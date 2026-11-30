@@ -46,6 +46,8 @@ class DataConfig:
     source_timezone: str = "UTC"  # zone of timestamps that carry no explicit offset
     timestamp_mode: str = "auto"  # auto | datetime | date_only
     market_symbol: str = "SPY"
+    skip_from: str | None = None  # panel rows dated from skip_from to skip_to (inclusive) are dropped: a period with no news coverage
+    skip_to: str | None = None
     max_symbols_per_article: int | None = None  # drop articles tagged with more tickers than this (round-ups); timed source
     earnings_path: str | None = None  # optional earnings calendar (see data.earnings); enables the cal_ features
     warmup_days: int = 60
@@ -97,6 +99,7 @@ class EvalConfig:
     test_block_days: int = 63
     purge_days: int = 5  # must be >= target horizon
     holdout_fraction: float = 0.2
+    holdout_start: str | None = None  # if set, the holdout is every date from here on and holdout_fraction is ignored
     inner_val_fraction: float = 0.2
     calibrate: bool = True
     kinds: list[str] = field(default_factory=lambda: ["logistic", "lightgbm"])
@@ -148,6 +151,8 @@ class Config:
             raise ConfigError("target.quantile must be between 0.5 and 1.0")
         if self.target.threshold_scope not in {"ticker", "global"}:
             raise ConfigError("target.threshold_scope must be 'ticker' or 'global'")
+        if (self.data.skip_from is None) != (self.data.skip_to is None):
+            raise ConfigError("data.skip_from and data.skip_to must be set together")
         if not 0.0 < self.evaluation.holdout_fraction < 0.5:
             raise ConfigError("evaluation.holdout_fraction must be in (0, 0.5)")
         if self.target.origin not in {"close", "open"}:

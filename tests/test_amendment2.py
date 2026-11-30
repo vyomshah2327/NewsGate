@@ -37,3 +37,15 @@ def test_fixed_universe_splits_into_liquidity_terciles(tmp_path):
     assert out.loc["T0", "size_group"] == "small" and out.loc["T8", "size_group"] == "large"
     with pytest.raises(SystemExit):
         build.build(["MISSING"], tmp_path)
+
+
+def test_round4_combines_old_benzinga_with_new_alpaca_only_after_the_test_start():
+    mod = _load("make_round4_config")
+    cols = ["ticker", "datetime", "timezone", "headline", "source", "url", "n_symbols"]
+    old = pd.DataFrame([["AAA", "2025-12-30 15:00:00", "UTC", "old", "b", "u", 1], ["AAA", "2026-02-01 15:00:00", "UTC", "stray", "b", "u", 1]], columns=cols)
+    new = pd.DataFrame([["AAA", "2026-04-29 15:00:00", "UTC", "too early", "f", "u", 1], ["AAA", "2026-05-02 15:00:00", "UTC", "new", "f", "u", 1],
+                        ["ZZZ", "2026-05-02 15:00:00", "UTC", "other ticker", "f", "u", 1]], columns=cols)
+    out = mod.combine(old, new, ["AAA"], "2026-05-01")
+    assert sorted(out["headline"]) == ["new", "old"]
+    with pytest.raises(SystemExit):
+        mod.combine(old, new.iloc[:1], ["AAA"], "2026-05-01")

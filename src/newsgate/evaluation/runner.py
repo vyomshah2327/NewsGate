@@ -57,7 +57,7 @@ class Experiment:
         self.cfg = cfg
         self.panel = panel[panel["tgt_abs"].notna()].sort_values(["date", "ticker"]).reset_index(drop=True)
         ev = cfg.evaluation
-        splitter = PurgedExpandingWindowSplit(ev.min_train_days, ev.test_block_days, ev.purge_days, ev.holdout_fraction)
+        splitter = PurgedExpandingWindowSplit(ev.min_train_days, ev.test_block_days, ev.purge_days, ev.holdout_fraction, ev.holdout_start)
         self.plan: SplitPlan = splitter.partition(self.panel["date"].unique())
         self.specs = build_specs(ev)
         self.fit_log: list[dict] = []

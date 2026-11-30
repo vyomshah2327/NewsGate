@@ -22,6 +22,17 @@ A null result (news adds nothing) is an acceptable and useful finding. Any gain 
 * **Round 3** (Benzinga news with exact times, 100 large US stocks, 2016 to 2025, predicting just before the open): holdout run once, none of 18 tests significant after correction. The primary test (overnight gap, all rows) improved the Brier score by 0.39%, interval including zero.
 * **Exploratory, not confirmed**: predicting the overnight gap minus the market's gap shows a clear gain in cross-validation (about 0.9% on all rows, 4% on earnings and high-attention days). The holdout is spent, so this needs fresh data (2026 news) before it can be claimed.
 
+**Round 4 (planned, pre-registered in `docs/preregistration_round4.md`)**: one confirmation test of the market-adjusted overnight gap on fresh 2026 news from the Alpaca feed.
+
+```bash
+python scripts/fetch_round3_news.py --provider alpaca --candidates configs/round3_universe.csv --start 2026-04-01 --out data/raw/round4/alpaca_2026
+python scripts/make_round4_config.py --alpaca data/raw/round4/alpaca_2026/news_timed.csv
+python scripts/score_finbert.py --config configs/round4_confirm.yaml     # incremental: only the new headlines
+newsgate panel -c configs/round4_confirm.yaml
+newsgate holdout -c configs/round4_confirm.yaml                          # exactly once
+python scripts/report_round4.py
+```
+
 Tables are indexed in `results/README.md`. Data layout and what is not in git: `docs/data_inventory.md`. Plans and amendments: `docs/preregistration.md`, `docs/preregistration_round3.md`.
 
 ## Repository layout

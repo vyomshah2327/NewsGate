@@ -101,6 +101,9 @@ def build_panel(
     panel = _drop_rows_after_price_gaps(panel, stock_prices, longest)
     if cfg.data.start:  # prices before the study start were loaded only to warm up the rolling features
         panel = panel[panel["date"] >= pd.Timestamp(cfg.data.start)]
+    if cfg.data.skip_from:  # a stretch with no news coverage must not look like days without news
+        gone = (panel["date"] >= pd.Timestamp(cfg.data.skip_from)) & (panel["date"] <= pd.Timestamp(cfg.data.skip_to))
+        panel = panel[~gone]
     if metadata is not None:
         extra = [c for c in ("sector", "size_group") if c in metadata]
         if extra:
